@@ -622,9 +622,8 @@
         >
         
         <p class="muted">
-          Automatically estimated from the drive-away price,
-          less $3,000 in assumed on-road costs, then excluding
-          10% GST. Use your lease provider's asset cost where available.
+          Automatically uses the full drive-away price as the residual base.
+          Use your lease provider's asset cost where available.
         </p>
         
         <!-- FINAL RESIDUAL CALCULATION -->
@@ -1606,9 +1605,9 @@ const resalePercentages = {
   5: 0.45
 };
 
-  function calculateResidual(years, base, mode, manual) {
+function calculateResidual(years, base, mode, manual) {
 
-    const percentage = residualPercentages[years];
+    const percentage = residualPercentages[years]; // 0.2813 for 5 years
 
     const amount = mode === "manual"
       ? manual
@@ -1695,23 +1694,16 @@ const resalePercentages = {
     costs, then excluding 10% GST.
   */
 
-  function updateResidualBaseValue() {
+function updateResidualBaseValue() {
 
     const purchasePrice = readNumber("price");
 
     if (purchasePrice === null) return;
 
-    if (state.residualBaseMode === "auto") {
-
-      const estimatedResidualBase = Math.max(
-        0,
-        (purchasePrice - 3000) / 1.1
-      );
-
-      $("residualBase").value = estimatedResidualBase.toFixed(2);
-
-      formatNumberInput($("residualBase"));
-
+    if (state.residualMode === "auto") {
+          const autoResidual = purchasePrice * 0.2813;
+          $("manualResidual").value = autoResidual.toFixed(2);
+          formatNumberInput($("manualResidual"));
     }
 
   }
