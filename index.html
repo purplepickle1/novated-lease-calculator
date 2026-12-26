@@ -618,7 +618,7 @@
           id="residualBase"
           type="number"
           min="0"
-          value="62727.27"
+          value="72000"
         >
         
         <p class="muted">
@@ -1695,18 +1695,14 @@ function calculateResidual(years, base, mode, manual) {
   */
 
 function updateResidualBaseValue() {
+  const purchasePrice = readNumber("price");
+  if (purchasePrice === null) return;
 
-    const purchasePrice = readNumber("price");
-
-    if (purchasePrice === null) return;
-
-    if (state.residualMode === "auto") {
-          const autoResidual = purchasePrice * 0.2813;
-          $("manualResidual").value = autoResidual.toFixed(2);
-          formatNumberInput($("manualResidual"));
-    }
-
+  if (state.residualBaseMode === "auto") {
+    $("residualBase").value = purchasePrice.toFixed(2);
+    formatNumberInput($("residualBase"));
   }
+}
 
   // ============================================================
   // 7. CAR LOAN CALCULATION
