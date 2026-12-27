@@ -951,7 +951,7 @@
 
       <div class="card">
 
-        <h2>Monthly Cash-Flow Comparison</h2>
+        <h2>Monthly Cash-Flow Comparison (includes running costs)</h2>
 
         <div class="metrics">
 
@@ -961,8 +961,13 @@
           </div>
 
           <div class="metric">
-            <small>Car loan + running costs</small>
+            <small>Car loan</small>
             <strong id="loanMonthly"></strong>
+          </div>
+
+          <div class="metric">
+            <small>Pay with cash</small>
+            <strong id="cashMonthly"></strong>
           </div>
 
           <div class="metric">
@@ -999,7 +1004,7 @@
         <div
           data-choice="scenario"
           data-label="Scenario"
-          data-options="lease:Novated lease|loan:Car loan|keep:Keep current car"
+          data-options="lease:Novated lease|loan:Car loan|cash:Pay with cash|keep:Keep current car"
           data-default="lease">
         </div>
 
@@ -1034,6 +1039,11 @@
           <div class="row">
             <span>Car loan interest adjustment</span>
             <strong id="loanOffsetInterest"></strong>
+          </div>
+
+          <div class="row">
+            <span>Pay with cash interest adjustment</span>
+            <strong id="cashOffsetInterest"></strong>
           </div>
 
           <div class="row">
@@ -1795,7 +1805,7 @@ function updateResidualBaseValue() {
     additional vehicle-cost reduction.
   */
 
-  function createCashFlows(
+function createCashFlows(
     years,
     lease,
     loan,
@@ -1804,43 +1814,36 @@ function updateResidualBaseValue() {
     residual,
     newResale,
     currentResale,
-    currentValue
+    currentValue,
+    price // <-- add this parameter
   ) {
-
     const months = years * 12;
 
     const flows = {
-      lease: Array(months).fill(
-        lease.effectiveAnnual / 12
-      ),
-
-      loan: Array(months).fill(
-        loan.monthlyPayment + newRunning / 12
-      ),
-
-      keep: Array(months).fill(
-        currentRunning / 12
-      )
+      lease: Array(months).fill(lease.effectiveAnnual / 12),
+      loan: Array(months).fill(loan.monthlyPayment + newRunning / 12),
+      cash: Array(months).fill(newRunning / 12), // <-- new
+      keep: Array(months).fill(currentRunning / 12)
     };
 
     // Replacing the current vehicle releases its value.
     flows.lease[0] -= currentValue;
     flows.loan[0] -= currentValue;
+    flows.cash[0] -= currentValue; // <-- new
+
+    // Upfront cash purchase price paid at commencement.
+    flows.cash[0] += price; // <-- new
 
     // Car loan deposit is paid at commencement.
     flows.loan[0] += loan.deposit;
 
-    // Lease residual and future resale proceeds.
+    // End of period residuals & resale proceeds.
     flows.lease[months - 1] += residual - newResale;
-
-    // Car loan vehicle resale proceeds.
     flows.loan[months - 1] -= newResale;
-
-    // Existing vehicle resale proceeds.
+    flows.cash[months - 1] -= newResale; // <-- new
     flows.keep[months - 1] -= currentResale;
 
     return flows;
-
   }
 
   function offsetInterest(
@@ -1919,9 +1922,18 @@ function updateResidualBaseValue() {
       startingOffset
     );
 
+    const cashBenefit = offsetInterest(
+      flows.cash,
+      annualRate,
+      mode,
+      mortgage,
+      startingOffset
+    );
+
     return {
       lease: baseline - leaseBenefit,
       loan: baseline - loanBenefit,
+      cash: baseline - cashBenefit, // <-- new
       keep: 0
     };
 
@@ -1956,6 +1968,7 @@ function updateResidualBaseValue() {
       const scenarioColors = {
         "Novated lease": "#16A34A",
         "Car loan": "#2563EB",
+        "Pay with cash": "#7C3AED", // <-- new (purple)
         "Keep current car": "#EA580C"
       };
     
@@ -2423,6 +2436,11 @@ function updateResidualBaseValue() {
       newRunning * years -
       values.newResale;
 
+    const cashCost =
+      values.price +
+      newRunning * years -
+      values.newResale;
+
     const keepCost =
       values.currentValue -
       values.currentResale +
@@ -2434,15 +2452,12 @@ function updateResidualBaseValue() {
 
     const monthly = {
       lease: lease.effectiveAnnual / 12,
-
-      loan:
-        loan.monthlyPayment +
-        newRunning / 12,
-
-      keep:
-        currentRunning / 12
+      loan: loan.monthlyPayment + newRunning / 12,
+      cash: newRunning / 12, // <-- new
+      keep: currentRunning / 12
     };
 
+    show("cashMonthly", money(monthly.cash));
     show("leaseMonthly", money(monthly.lease));
     show("loanMonthly", money(monthly.loan));
     show("keepMonthly", money(monthly.keep));
@@ -2450,6 +2465,7 @@ function updateResidualBaseValue() {
     const monthlyOptions = [
       ["Novated lease", monthly.lease],
       ["Car loan", monthly.loan],
+      ["Pay with cash", monthly.cash],
       ["Keep current car", monthly.keep]
     ];
 
@@ -2466,6 +2482,7 @@ function updateResidualBaseValue() {
     let offset = {
       lease: 0,
       loan: 0,
+      cash: 0, // <-- new
       keep: 0
     };
 
@@ -2480,7 +2497,8 @@ function updateResidualBaseValue() {
         residual.amount,
         values.newResale,
         values.currentResale,
-        values.currentValue
+        values.currentValue,
+        values.price
       );
 
       offset = calculateOffsetAdjustments(
@@ -2509,6 +2527,8 @@ function updateResidualBaseValue() {
         "loanOffsetInterest",
         money(offset.loan)
       );
+
+      show("cashOffsetInterest", money(offset.cash));
 
       show(
         "keepOffsetInterest",
@@ -2616,6 +2636,33 @@ function updateResidualBaseValue() {
             value: offset.loan
           }
     
+        ]
+      },
+
+      // --------------------------------------------------------
+      // Cash
+      // --------------------------------------------------------
+
+      {
+        label: "Pay with cash",
+        cost: finalCosts.cash,
+        components: [
+          {
+            label: "Vehicle purchase price",
+            value: values.price
+          },
+          {
+            label: "Running costs",
+            value: newRunning * years
+          },
+          {
+            label: "Future vehicle resale value",
+            value: -values.newResale
+          },
+          {
+            label: "Mortgage interest adjustment",
+            value: offset.cash
+          }
         ]
       },
     
@@ -2742,6 +2789,18 @@ function updateResidualBaseValue() {
           "The purchase price is funded by the deposit and " +
           "loan principal."
 
+      },
+
+      cash: {
+        rows: [
+          ["Vehicle purchase price", values.price],
+          ["Running costs", newRunning * years],
+          ["Future vehicle resale value", -values.newResale],
+          ["Mortgage interest adjustment", offset.cash]
+        ],
+        formula:
+          "Purchase price + running costs − future resale value + " +
+          "mortgage interest adjustment."
       },
 
       keep: {
