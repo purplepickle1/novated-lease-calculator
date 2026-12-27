@@ -966,6 +966,11 @@
           </div>
 
           <div class="metric">
+            <small>Home loan equity</small>
+            <strong id="equityMonthly"></strong>
+          </div>
+
+          <div class="metric">
             <small>Pay with cash</small>
             <strong id="cashMonthly"></strong>
           </div>
@@ -1001,10 +1006,10 @@
           Select a scenario to inspect how its total cost is calculated.
         </p>
 
-        <div
+<div
           data-choice="scenario"
           data-label="Scenario"
-          data-options="lease:Novated lease|loan:Car loan|cash:Pay with cash|keep:Keep current car"
+          data-options="lease:Novated lease|loan:Car loan|cash:Pay with cash|equity:Home loan equity|keep:Keep current car"
           data-default="lease">
         </div>
 
@@ -1039,6 +1044,11 @@
           <div class="row">
             <span>Car loan interest adjustment</span>
             <strong id="loanOffsetInterest"></strong>
+          </div>
+
+          <div class="row">
+            <span>Home loan equity interest adjustment</span>
+            <strong id="equityOffsetInterest"></strong>
           </div>
 
           <div class="row">
@@ -1815,24 +1825,27 @@ function createCashFlows(
     newResale,
     currentResale,
     currentValue,
-    price // <-- add this parameter
+    price,
+    equityLoan // <-- add this parameter
   ) {
     const months = years * 12;
 
     const flows = {
       lease: Array(months).fill(lease.effectiveAnnual / 12),
       loan: Array(months).fill(loan.monthlyPayment + newRunning / 12),
-      cash: Array(months).fill(newRunning / 12), // <-- new
+      cash: Array(months).fill(newRunning / 12),
+      equity: Array(months).fill(equityLoan.monthlyPayment + newRunning / 12), // <-- new
       keep: Array(months).fill(currentRunning / 12)
     };
 
     // Replacing the current vehicle releases its value.
     flows.lease[0] -= currentValue;
     flows.loan[0] -= currentValue;
-    flows.cash[0] -= currentValue; // <-- new
+    flows.cash[0] -= currentValue;
+    flows.equity[0] -= currentValue; // <-- new
 
     // Upfront cash purchase price paid at commencement.
-    flows.cash[0] += price; // <-- new
+    flows.cash[0] += price;
 
     // Car loan deposit is paid at commencement.
     flows.loan[0] += loan.deposit;
@@ -1840,7 +1853,8 @@ function createCashFlows(
     // End of period residuals & resale proceeds.
     flows.lease[months - 1] += residual - newResale;
     flows.loan[months - 1] -= newResale;
-    flows.cash[months - 1] -= newResale; // <-- new
+    flows.cash[months - 1] -= newResale;
+    flows.equity[months - 1] -= newResale; // <-- new
     flows.keep[months - 1] -= currentResale;
 
     return flows;
@@ -1930,10 +1944,19 @@ function createCashFlows(
       startingOffset
     );
 
+    const equityBenefit = offsetInterest(
+      flows.equity,
+      annualRate,
+      mode,
+      mortgage,
+      startingOffset
+    );
+
     return {
       lease: baseline - leaseBenefit,
       loan: baseline - loanBenefit,
-      cash: baseline - cashBenefit, // <-- new
+      cash: baseline - cashBenefit,
+      equity: baseline - equityBenefit, // <-- new
       keep: 0
     };
 
@@ -1965,10 +1988,11 @@ function createCashFlows(
       // Scenario colours
       // ----------------------------------------------------------
     
-      const scenarioColors = {
+const scenarioColors = {
         "Novated lease": "#16A34A",
         "Car loan": "#2563EB",
-        "Pay with cash": "#7C3AED", // <-- new (purple)
+        "Pay with cash": "#7C3AED",
+        "Home loan equity": "#0D9488", // <-- new (teal)
         "Keep current car": "#EA580C"
       };
     
@@ -2421,6 +2445,17 @@ function createCashFlows(
       years
     );
 
+    const equityRate = offsetEnabled
+      ? values.mortgageRate
+      : (readNumber("mortgageRate") ?? 6.4);
+
+    const equityLoan = calculateLoan(
+      values.price,
+      0, // no deposit assumed when pulling equity
+      equityRate,
+      years
+    );
+
     // ----------------------------------------------------------
     // Base economic costs
     // ----------------------------------------------------------
@@ -2433,6 +2468,12 @@ function createCashFlows(
     const loanCost =
       values.price +
       loan.interest +
+      newRunning * years -
+      values.newResale;
+
+    const equityCost =
+      values.price +
+      equityLoan.interest +
       newRunning * years -
       values.newResale;
 
@@ -2450,13 +2491,15 @@ function createCashFlows(
     // Monthly cash flows
     // ----------------------------------------------------------
 
-    const monthly = {
+const monthly = {
       lease: lease.effectiveAnnual / 12,
       loan: loan.monthlyPayment + newRunning / 12,
-      cash: newRunning / 12, // <-- new
+      cash: newRunning / 12,
+      equity: equityLoan.monthlyPayment + newRunning / 12, // <-- new
       keep: currentRunning / 12
     };
 
+    show("equityMonthly", money(monthly.equity));
     show("cashMonthly", money(monthly.cash));
     show("leaseMonthly", money(monthly.lease));
     show("loanMonthly", money(monthly.loan));
@@ -2465,6 +2508,7 @@ function createCashFlows(
     const monthlyOptions = [
       ["Novated lease", monthly.lease],
       ["Car loan", monthly.loan],
+      ["Home loan equity", monthly.equity],
       ["Pay with cash", monthly.cash],
       ["Keep current car", monthly.keep]
     ];
@@ -2482,7 +2526,8 @@ function createCashFlows(
     let offset = {
       lease: 0,
       loan: 0,
-      cash: 0, // <-- new
+      cash: 0,
+      equity: 0, // <-- new
       keep: 0
     };
 
@@ -2528,6 +2573,8 @@ function createCashFlows(
         money(offset.loan)
       );
 
+      show("equityOffsetInterest", money(offset.equity));
+
       show("cashOffsetInterest", money(offset.cash));
 
       show(
@@ -2552,6 +2599,8 @@ function createCashFlows(
     const finalCosts = {
       lease: leaseCost + offset.lease,
       loan: loanCost + offset.loan,
+      cash: cashCost + offset.cash,
+      equity: equityCost + offset.equity, // <-- new
       keep: keepCost + offset.keep
     };
 
@@ -2636,6 +2685,38 @@ function createCashFlows(
             value: offset.loan
           }
     
+        ]
+      },
+
+      // --------------------------------------------------------
+      // Home Loan Equity
+      // --------------------------------------------------------
+
+
+      {
+        label: "Home loan equity",
+        cost: finalCosts.equity,
+        components: [
+          {
+            label: "Vehicle purchase price",
+            value: values.price
+          },
+          {
+            label: "Home loan equity interest",
+            value: equityLoan.interest
+          },
+          {
+            label: "Running costs",
+            value: newRunning * years
+          },
+          {
+            label: "Future vehicle resale value",
+            value: -values.newResale
+          },
+          {
+            label: "Mortgage interest adjustment",
+            value: offset.equity
+          }
         ]
       },
 
@@ -2789,6 +2870,21 @@ function createCashFlows(
           "The purchase price is funded by the deposit and " +
           "loan principal."
 
+      },
+
+      equity: {
+        rows: [
+          ["Vehicle purchase price", values.price],
+          ["Home loan equity interest", equityLoan.interest],
+          ["Running costs", newRunning * years],
+          ["Future vehicle resale value", -values.newResale],
+          ["Mortgage interest adjustment", offset.equity]
+        ],
+        formula:
+          "Purchase price + home loan equity interest + running costs " +
+          "− future resale value + mortgage interest adjustment. " +
+          "Assumes the full purchase price is funded via home loan equity " +
+          "at your home loan interest rate."
       },
 
       cash: {
