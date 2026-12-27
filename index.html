@@ -560,7 +560,7 @@
         <p class="muted">
           Enter the combined pre-tax and post-tax payroll deduction.
           Do not enter the provider's estimated take-home-pay reduction.
-          Select below if running costs should be seperate.
+          Select below if running costs should be separate.
         </p>
 
         <!-- NOVATED LEASE RUNNING COSTS -->
@@ -611,7 +611,7 @@
         </div>
         
         <label for="residualBase">
-          Vehicle cost used for residual calculation (ex GST) ($)
+          Vehicle cost used for residual calculation (inc. GST) ($)
         </label>
         
         <input
@@ -2543,7 +2543,8 @@ const monthly = {
         values.newResale,
         values.currentResale,
         values.currentValue,
-        values.price
+        values.price,
+        equityLoan
       );
 
       offset = calculateOffsetAdjustments(
@@ -2835,7 +2836,7 @@ const monthly = {
         formula:
           "Gross lease deductions − tax savings + residual " +
           "− future resale value + mortgage interest adjustment. " +
-          "Running costs are assumed included in the quote."
+          "Running costs are not assumed included in the quote."
 
       },
 
@@ -2954,6 +2955,8 @@ const monthly = {
   // ============================================================
 
   initialiseChoices();
+
+  state.fbtBaseMode = "auto";
 
   createRunningCosts(
     "new",
